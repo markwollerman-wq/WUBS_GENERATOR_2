@@ -2,7 +2,8 @@
 #include "PluginEditor.h"
 
 DubstepMIDIProcessor::DubstepMIDIProcessor()
-    : AudioProcessor (BusesProperties())
+    : AudioProcessor (BusesProperties()
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
 }
 
