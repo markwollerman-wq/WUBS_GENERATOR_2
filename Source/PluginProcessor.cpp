@@ -37,6 +37,7 @@ void DubstepMIDIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 void DubstepMIDIProcessor::generate()
 {
     result = engine.generate (rootNote, scale, intensity, hostBpm);
+    woller::applyChopMode (result, chopMode);
     generated = true;
 }
 
@@ -46,6 +47,7 @@ void DubstepMIDIProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("rootNote",  rootNote,                             nullptr);
     state.setProperty ("scale",     (int) scale,                          nullptr);
     state.setProperty ("intensity", (int) intensity,                      nullptr);
+    state.setProperty ("chopMode",  (int) chopMode,                       nullptr);
 
     juce::MemoryOutputStream out (destData, false);
     state.writeToStream (out);
@@ -59,6 +61,7 @@ void DubstepMIDIProcessor::setStateInformation (const void* data, int sizeInByte
         rootNote  = (int)                   state.getProperty ("rootNote",  5);
         scale     = (woller::Scale)    (int) state.getProperty ("scale",     0);
         intensity = (woller::Intensity)(int) state.getProperty ("intensity", 1);
+        chopMode  = (woller::ChopMode) (int) state.getProperty ("chopMode",  0);
     }
 }
 

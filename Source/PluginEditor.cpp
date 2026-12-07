@@ -30,6 +30,14 @@ DubstepMIDIEditor::DubstepMIDIEditor (DubstepMIDIProcessor& p)
     intensityBox.onChange = [this] { proc.setIntensity ((woller::Intensity)(intensityBox.getSelectedId() - 1)); };
     addAndMakeVisible (intensityBox);
 
+    // Chop mode selector
+    chopBox.addItem ("Off",   1);
+    chopBox.addItem ("Bars",  2);
+    chopBox.addItem ("Beats", 3);
+    chopBox.setSelectedId ((int) proc.getChopMode() + 1, juce::dontSendNotification);
+    chopBox.onChange = [this] { proc.setChopMode ((woller::ChopMode)(chopBox.getSelectedId() - 1)); };
+    addAndMakeVisible (chopBox);
+
     // Buttons
     generateBtn.onClick = [this]
     {
@@ -89,6 +97,7 @@ void DubstepMIDIEditor::paint (juce::Graphics& g)
     g.drawText ("KEY",       juce::Rectangle<int> (14,  60, 50,  18), juce::Justification::centredLeft);
     g.drawText ("SCALE",     juce::Rectangle<int> (160, 60, 60,  18), juce::Justification::centredLeft);
     g.drawText ("INTENSITY", juce::Rectangle<int> (340, 60, 90,  18), juce::Justification::centredLeft);
+    g.drawText ("CHOP",      juce::Rectangle<int> (500, 60, 60,  18), juce::Justification::centredLeft);
 
     // BPM display
     g.setColour (woller::Colours::neon.withAlpha (0.7f));
@@ -104,6 +113,7 @@ void DubstepMIDIEditor::resized()
     keyBox      .setBounds (14,  80, 120, 28);
     scaleBox    .setBounds (160, 80, 150, 28);
     intensityBox.setBounds (340, 80, 130, 28);
+    chopBox     .setBounds (500, 80, 100, 28);
 
     // Lane displays
     int laneY = 120;

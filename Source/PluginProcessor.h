@@ -44,6 +44,9 @@ public:
     woller::Intensity getIntensity()         const { return intensity; }
     void setIntensity (woller::Intensity i)        { intensity = i; }
 
+    woller::ChopMode getChopMode()         const { return chopMode; }
+    void setChopMode (woller::ChopMode m)        { chopMode = m; }
+
     bool hasResult()     const { return generated; }
     const woller::GeneratedResult& getResult() const { return result; }
 
@@ -53,6 +56,7 @@ private:
     int rootNote = 5;  // F
     woller::Scale     scale     = woller::Scale::Minor;
     woller::Intensity intensity = woller::Intensity::Medium;
+    woller::ChopMode  chopMode  = woller::ChopMode::Off;
     double hostBpm = 140.0;
     bool   generated = false;
 

@@ -130,7 +130,7 @@ private:
     DubstepMIDIProcessor& proc;
     woller::WollerLookAndFeel wollerLnf;
 
-    juce::ComboBox keyBox, scaleBox, intensityBox;
+    juce::ComboBox keyBox, scaleBox, intensityBox, chopBox;
     juce::TextButton generateBtn { "GENERATE" };
     juce::TextButton regenBtn    { "REGENERATE" };
 

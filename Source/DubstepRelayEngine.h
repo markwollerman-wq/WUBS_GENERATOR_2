@@ -17,6 +17,7 @@ static const int kDorian[]   = { 0, 2, 3, 5, 7, 9, 10 };
 
 enum class Scale { Minor = 0, Phrygian, Dorian };
 enum class Intensity { Low = 0, Medium, High };
+enum class ChopMode { Off = 0, Bars, Beats };
 enum class Lane { Grotcha = 0, Growl, Wubs };
 
 struct MidiNote
@@ -222,6 +223,41 @@ private:
         }
     }
 };
+
+// ── Chop post-processor ──────────────────────────────────────
+// Splits notes at bar or beat boundaries so every boundary is a clean chop point.
+// The engine output is untouched — this runs after generate().
+
+inline void applyChopMode (GeneratedResult& result, ChopMode mode)
+{
+    if (mode == ChopMode::Off) return;
+
+    const float grid = (mode == ChopMode::Bars) ? 4.0f : 1.0f;
+
+    for (auto& lane : result.lanes)
+    {
+        std::vector<MidiNote> chopped;
+        for (const auto& n : lane.notes)
+        {
+            float pos = n.startBeat;
+            float end = pos + n.duration;
+
+            while (pos < end - 0.001f)
+            {
+                // Next grid line after pos (or end, whichever comes first)
+                float nextGrid = std::floor (pos / grid) * grid + grid;
+                float segEnd   = std::min (nextGrid, end);
+                float dur      = segEnd - pos;
+
+                if (dur > 0.001f)
+                    chopped.push_back ({ pos, dur, n.note, n.velocity });
+
+                pos = segEnd;
+            }
+        }
+        lane.notes = std::move (chopped);
+    }
+}
 
 // ── MIDI file builder ─────────────────────────────────────────
 
