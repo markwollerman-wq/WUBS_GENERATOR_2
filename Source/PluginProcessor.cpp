@@ -9,6 +9,14 @@ DubstepMIDIProcessor::DubstepMIDIProcessor()
 
 void DubstepMIDIProcessor::prepareToPlay (double, int) {}
 
+bool DubstepMIDIProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    // Accept stereo or mono output; ignore input (we don't process audio)
+    const auto& mainOut = layouts.getMainOutputChannelSet();
+    return mainOut == juce::AudioChannelSet::stereo()
+        || mainOut == juce::AudioChannelSet::mono();
+}
+
 void DubstepMIDIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     buffer.clear();
