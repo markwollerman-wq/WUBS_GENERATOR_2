@@ -25,11 +25,12 @@ juce_add_plugin(DubstepMIDIGenerator
     FORMATS                  VST3
     PRODUCT_NAME             "Dubstep MIDI Generator"
     IS_SYNTH                 TRUE
-    NEEDS_MIDI_INPUT         FALSE
+    NEEDS_MIDI_INPUT         TRUE
     NEEDS_MIDI_OUTPUT        TRUE
     IS_MIDI_EFFECT           FALSE
-    EDITOR_WANTS_KEYBOARD_FOCUS TRUE
-    COPY_PLUGIN_AFTER_BUILD  FALSE)
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD  FALSE
+    VST3_CATEGORIES          Instrument Generator)
 
 target_sources(DubstepMIDIGenerator PRIVATE
     Source/PluginProcessor.cpp
