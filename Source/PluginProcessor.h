@@ -47,6 +47,9 @@ public:
     woller::ChopMode getChopMode()         const { return chopMode; }
     void setChopMode (woller::ChopMode m)        { chopMode = m; }
 
+    woller::Diversity getDiversity()         const { return diversity; }
+    void setDiversity (woller::Diversity d)        { diversity = d; }
+
     bool hasResult()     const { return generated; }
     const woller::GeneratedResult& getResult() const { return result; }
 
@@ -57,6 +60,7 @@ private:
     woller::Scale     scale     = woller::Scale::Minor;
     woller::Intensity intensity = woller::Intensity::Medium;
     woller::ChopMode  chopMode  = woller::ChopMode::Off;
+    woller::Diversity diversity = woller::Diversity::Medium;
     double hostBpm = 140.0;
     bool   generated = false;
 

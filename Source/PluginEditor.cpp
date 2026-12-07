@@ -38,6 +38,14 @@ DubstepMIDIEditor::DubstepMIDIEditor (DubstepMIDIProcessor& p)
     chopBox.onChange = [this] { proc.setChopMode ((woller::ChopMode)(chopBox.getSelectedId() - 1)); };
     addAndMakeVisible (chopBox);
 
+    // Diversity selector
+    diversityBox.addItem ("Low",    1);
+    diversityBox.addItem ("Medium", 2);
+    diversityBox.addItem ("High",   3);
+    diversityBox.setSelectedId ((int) proc.getDiversity() + 1, juce::dontSendNotification);
+    diversityBox.onChange = [this] { proc.setDiversity ((woller::Diversity)(diversityBox.getSelectedId() - 1)); };
+    addAndMakeVisible (diversityBox);
+
     // Buttons
     generateBtn.onClick = [this]
     {
@@ -88,15 +96,16 @@ void DubstepMIDIEditor::paint (juce::Graphics& g)
     // Version number top-right
     g.setFont (juce::FontOptions (11.0f));
     g.setColour (woller::Colours::textDim);
-    g.drawText ("v1.2.0", juce::Rectangle<int> (getWidth() - 70, 14, 60, 24),
+    g.drawText ("v1.3.0", juce::Rectangle<int> (getWidth() - 70, 14, 60, 24),
                 juce::Justification::centredRight, false);
 
-    // Control labels
+    // Control labels — 5 controls fitted across 700px
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     g.setColour (woller::Colours::textDim);
     g.drawText ("KEY",       juce::Rectangle<int> (14,  60, 50,  18), juce::Justification::centredLeft);
-    g.drawText ("SCALE",     juce::Rectangle<int> (160, 60, 60,  18), juce::Justification::centredLeft);
-    g.drawText ("INTENSITY", juce::Rectangle<int> (340, 60, 90,  18), juce::Justification::centredLeft);
+    g.drawText ("SCALE",     juce::Rectangle<int> (120, 60, 60,  18), juce::Justification::centredLeft);
+    g.drawText ("INTENSITY", juce::Rectangle<int> (248, 60, 90,  18), juce::Justification::centredLeft);
+    g.drawText ("DIVERSITY", juce::Rectangle<int> (374, 60, 90,  18), juce::Justification::centredLeft);
     g.drawText ("CHOP",      juce::Rectangle<int> (500, 60, 60,  18), juce::Justification::centredLeft);
 
     // BPM display
@@ -109,11 +118,12 @@ void DubstepMIDIEditor::paint (juce::Graphics& g)
 
 void DubstepMIDIEditor::resized()
 {
-    // Controls row
-    keyBox      .setBounds (14,  80, 120, 28);
-    scaleBox    .setBounds (160, 80, 150, 28);
-    intensityBox.setBounds (340, 80, 130, 28);
-    chopBox     .setBounds (500, 80, 100, 28);
+    // Controls row — 5 controls fitted across 700px
+    keyBox       .setBounds (14,  80, 90,  28);
+    scaleBox     .setBounds (120, 80, 112, 28);
+    intensityBox .setBounds (248, 80, 110, 28);
+    diversityBox .setBounds (374, 80, 110, 28);
+    chopBox      .setBounds (500, 80, 90,  28);
 
     // Lane displays
     int laneY = 120;

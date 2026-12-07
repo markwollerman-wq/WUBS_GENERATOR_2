@@ -1,5 +1,5 @@
 // Dubstep relay engine: 3 interlocking lanes, zero overlap, zero gaps.
-// v1.2.0: Loop continuity + snare-aware phrasing.
+// v1.3.0: Loop continuity + snare-aware phrasing + diversity control.
 #pragma once
 #include <juce_core/juce_core.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -20,6 +20,7 @@ static const int kDorian[]   = { 0, 2, 3, 5, 7, 9, 10 };
 enum class Scale { Minor = 0, Phrygian, Dorian };
 enum class Intensity { Low = 0, Medium, High };
 enum class ChopMode { Off = 0, Bars, Beats };
+enum class Diversity { Low = 0, Medium, High };
 enum class Lane { Grotcha = 0, Growl, Wubs };
 
 struct MidiNote
@@ -46,7 +47,8 @@ struct GeneratedResult
 class DubstepRelayEngine
 {
 public:
-    GeneratedResult generate (int rootNote, Scale scale, Intensity intensity, double bpm)
+    GeneratedResult generate (int rootNote, Scale scale, Intensity intensity,
+                              Diversity diversity, double bpm)
     {
         std::mt19937 rng ((unsigned) std::random_device{}());
         GeneratedResult result;
@@ -63,37 +65,71 @@ public:
         else if (scale == Scale::Dorian) scaleIntervals = kDorian;
 
         // ── 1) Build segment timeline — no gaps, no overlaps ──
-        // Divide 128 beats into segments of 4-16 beats (1-4 bars)
-        // Each segment is assigned to one lane
         struct Segment { float start; float end; int laneIdx; };
         std::vector<Segment> segments;
 
         float cursor = 0.0f;
-        // Segment length options depend on intensity
+
+        // ── DIVERSITY affects segment lengths ──
+        // Low:    longer segments, lanes dominate for extended stretches
+        // Medium: balanced, the original feel
+        // High:   shorter segments, lanes trade off rapidly for even distribution
         std::vector<float> segLens;
-        switch (intensity)
+        switch (diversity)
         {
-            case Intensity::Low:    segLens = { 8.0f, 12.0f, 16.0f }; break;
-            case Intensity::Medium: segLens = { 4.0f, 8.0f, 12.0f }; break;
-            case Intensity::High:   segLens = { 4.0f, 4.0f, 8.0f };  break;
+            case Diversity::Low:
+                switch (intensity)
+                {
+                    case Intensity::Low:    segLens = { 12.0f, 16.0f, 16.0f }; break;
+                    case Intensity::Medium: segLens = { 8.0f, 12.0f, 16.0f }; break;
+                    case Intensity::High:   segLens = { 4.0f, 8.0f, 12.0f };  break;
+                }
+                break;
+            case Diversity::Medium:
+                switch (intensity)
+                {
+                    case Intensity::Low:    segLens = { 8.0f, 12.0f, 16.0f }; break;
+                    case Intensity::Medium: segLens = { 4.0f, 8.0f, 12.0f }; break;
+                    case Intensity::High:   segLens = { 4.0f, 4.0f, 8.0f };  break;
+                }
+                break;
+            case Diversity::High:
+                switch (intensity)
+                {
+                    case Intensity::Low:    segLens = { 4.0f, 8.0f, 8.0f }; break;
+                    case Intensity::Medium: segLens = { 4.0f, 4.0f, 8.0f }; break;
+                    case Intensity::High:   segLens = { 4.0f, 4.0f, 4.0f }; break;
+                }
+                break;
+        }
+
+        // ── DIVERSITY affects lane selection bias ──
+        // Higher diversity = stronger preference for the least-used lane
+        int laneBalanceBias;
+        switch (diversity)
+        {
+            case Diversity::Low:    laneBalanceBias = 55; break;  // slight preference
+            case Diversity::Medium: laneBalanceBias = 70; break;  // moderate preference
+            case Diversity::High:   laneBalanceBias = 90; break;  // strong preference
         }
 
         // Track how much time each lane has gotten
         float laneTime[3] = { 0, 0, 0 };
         int lastLane = -1;
+        int consecSameLane = 0;
+
+        // High diversity: max consecutive segments before forced switch
+        int maxConsec = (diversity == Diversity::High) ? 1 :
+                        (diversity == Diversity::Medium) ? 2 : 4;
 
         while (cursor < totalBeats)
         {
             float len = segLens[(size_t)(rng() % segLens.size())];
 
             // ── LOOP CONTINUITY: snap segment end to 4-bar boundary ──
-            // If this segment would cross a 4-bar boundary (every 16 beats),
-            // split it at the boundary so lane transitions align with loop points.
             float nextLoopPoint = (std::floor (cursor / 16.0f) + 1.0f) * 16.0f;
             if (nextLoopPoint < totalBeats && cursor + len > nextLoopPoint + 0.01f)
             {
-                // 70% chance to snap to the 4-bar boundary for cleaner loops
-                // 30% chance to let it cross for more organic feel
                 if (rng() % 100 < 70)
                     len = nextLoopPoint - cursor;
             }
@@ -102,32 +138,47 @@ public:
                 len = totalBeats - cursor;
             if (len <= 0) break;
 
-            // Pick lane: never same as last, bias toward the lane with least time
-            int candidates[2];
+            // Pick lane: never same as last (or forced switch after maxConsec)
+            int candidates[3];
             int nc = 0;
-            for (int i = 0; i < 3; ++i)
-                if (i != lastLane)
-                    candidates[nc++] = i;
+            bool forceSwitch = (consecSameLane >= maxConsec);
 
-            // Pick the one with less accumulated time (with some randomness)
+            for (int i = 0; i < 3; ++i)
+            {
+                if (forceSwitch && i == lastLane) continue;
+                if (!forceSwitch && i == lastLane) continue;
+                candidates[nc++] = i;
+            }
+
+            // Pick the one with less accumulated time (bias strength from diversity)
             int pick;
-            if (nc == 2 && rng() % 100 < 70)
-                pick = (laneTime[candidates[0]] <= laneTime[candidates[1]]) ? candidates[0] : candidates[1];
+            if (nc >= 2 && (int)(rng() % 100) < laneBalanceBias)
+            {
+                // Find the lane with the LEAST accumulated time
+                int best = candidates[0];
+                for (int c = 1; c < nc; ++c)
+                    if (laneTime[candidates[c]] < laneTime[best])
+                        best = candidates[c];
+                pick = best;
+            }
             else
+            {
                 pick = candidates[rng() % (size_t)nc];
+            }
 
             segments.push_back ({ cursor, cursor + len, pick });
             laneTime[pick] += len;
+
+            if (pick == lastLane)
+                consecSameLane++;
+            else
+                consecSameLane = 1;
+
             lastLane = pick;
             cursor += len;
         }
 
         // ── 2) Fill each segment with notes ──
-        // Lane characteristics:
-        //   GROTCHA: mid-range, aggressive staccato, lots of short hits
-        //   GROWL:   higher, medium sustains, gnarly growl notes
-        //   WUBS:    low, wobble bass, mix of short and long
-
         for (auto& seg : segments)
         {
             auto& lane = result.lanes[seg.laneIdx];
@@ -162,32 +213,23 @@ private:
             if (n >= 0 && n <= 127)
                 notes.push_back (n);
         }
-        // Also add root from adjacent octave for more range
         int altBase = base + 12;
         if (altBase <= 127) notes.push_back (altBase);
         return notes.empty() ? std::vector<int>{ base } : notes;
     }
 
-    // ── Helper: find the next boundary that this note should not cross ──
-    // Returns the nearest important boundary after 'pos':
-    //   1) 4-bar loop points (every 16 beats) — HARD boundary, never cross
-    //   2) Snare hits (beat 3 of each bar) — SOFT boundary, usually respect
     static float nextHardBoundary (float pos, float segEnd)
     {
-        // Next 4-bar loop point (every 16 beats)
         float nextLoop = (std::floor (pos / 16.0f) + 1.0f) * 16.0f;
         return std::min (nextLoop, segEnd);
     }
 
     static float nextSnareBeat (float pos)
     {
-        // Beat 3 of the current bar = barStart + 2.0
-        // In dubstep half-time: kick on beat 1, snare on beat 3
-        // Beat 1 = barStart + 0.0, beat 3 = barStart + 2.0
         float barStart = std::floor (pos / 4.0f) * 4.0f;
         float snare = barStart + 2.0f;
         if (snare <= pos + 0.01f)
-            snare += 4.0f;  // next bar's snare
+            snare += 4.0f;
         return snare;
     }
 
@@ -197,10 +239,6 @@ private:
     {
         float cursor = segStart;
 
-        // Duration palettes per lane
-        // GROTCHA: aggressive, lots of short hits with occasional longer
-        // GROWL: medium-length gnarly notes
-        // WUBS: mix of wobble patterns
         std::vector<float> durOptions;
         switch (laneIdx)
         {
@@ -230,50 +268,37 @@ private:
                 break;
         }
 
-        // Velocity ranges per lane
         int velBase, velRange;
         switch (laneIdx)
         {
-            case 0: velBase = 100; velRange = 20; break; // GROTCHA: aggressive
-            case 1: velBase =  90; velRange = 15; break; // GROWL: gnarly
-            case 2: velBase =  95; velRange = 20; break; // WUBS: punchy
+            case 0: velBase = 100; velRange = 20; break;
+            case 1: velBase =  90; velRange = 15; break;
+            case 2: velBase =  95; velRange = 20; break;
         }
 
-        // Fill the segment completely — no gaps
         while (cursor < segEnd - 0.01f)
         {
             float dur = durOptions[rng() % durOptions.size()];
             float remaining = segEnd - cursor;
 
-            // ════════════════════════════════════════════════════
             // LOOP CONTINUITY: never cross a 4-bar boundary
-            // ════════════════════════════════════════════════════
             float hardBound = nextHardBoundary (cursor, segEnd);
             float maxBeforeHard = hardBound - cursor;
             if (maxBeforeHard > 0.01f && dur > maxBeforeHard)
                 dur = maxBeforeHard;
 
-            // ════════════════════════════════════════════════════
             // SNARE AWARENESS: treat beat 3 as a natural boundary
-            // Notes phrase around the snare hit, not through it
-            // ════════════════════════════════════════════════════
             float snare = nextSnareBeat (cursor);
             if (snare > cursor + 0.01f && snare < segEnd - 0.01f)
             {
                 float distToSnare = snare - cursor;
-
-                // If cursor is ON the snare beat, that's fine — start a note there
-                // If the note would sustain through the snare, usually split at the snare
                 if (dur > distToSnare + 0.01f)
                 {
-                    // 70% chance: end the note at the snare (let snare breathe)
-                    // 30% chance: let it sustain through for variety
                     if (rng() % 100 < 70)
                         dur = distToSnare;
                 }
             }
 
-            // Clamp duration to fit remaining space exactly
             if (dur > remaining || remaining - dur < 0.5f)
                 dur = remaining;
 
@@ -290,8 +315,6 @@ private:
 };
 
 // ── Chop post-processor ──────────────────────────────────────
-// Splits notes at bar or beat boundaries so every boundary is a clean chop point.
-// The engine output is untouched — this runs after generate().
 
 inline void applyChopMode (GeneratedResult& result, ChopMode mode)
 {
@@ -309,7 +332,6 @@ inline void applyChopMode (GeneratedResult& result, ChopMode mode)
 
             while (pos < end - 0.001f)
             {
-                // Next grid line after pos (or end, whichever comes first)
                 float nextGrid = std::floor (pos / grid) * grid + grid;
                 float segEnd   = std::min (nextGrid, end);
                 float dur      = segEnd - pos;
@@ -330,7 +352,6 @@ inline juce::MidiMessageSequence buildMidiSequence (const LaneData& lane, double
 {
     juce::MidiMessageSequence seq;
 
-    // Tempo message
     int microsecondsPerBeat = (int)(60000000.0 / bpm);
     auto tempoData = juce::MemoryBlock (3);
     auto* td = (uint8_t*) tempoData.getData();

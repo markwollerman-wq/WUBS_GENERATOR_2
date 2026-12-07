@@ -61,7 +61,6 @@ public:
         auto& laneData = proc.getResult().lanes[lane];
         if (laneData.notes.empty()) return;
 
-        // Build a temporary MIDI file
         auto seq = woller::buildMidiSequence (laneData, proc.getHostBpm());
 
         juce::MidiFile mf;
@@ -71,7 +70,6 @@ public:
         juce::MemoryOutputStream mos;
         mf.writeTo (mos);
 
-        // Write to temp file for drag
         auto tempDir = juce::File::getSpecialLocation (juce::File::tempDirectory);
         auto tempFile = tempDir.getChildFile (laneData.name + ".mid");
         tempFile.replaceWithData (mos.getData(), mos.getDataSize());
@@ -92,7 +90,7 @@ private:
         auto& laneData = proc.getResult().lanes[lane];
         if (laneData.notes.empty()) return;
 
-        const float totalBeats = 128.0f; // 32 bars
+        const float totalBeats = 128.0f;
         int minNote = 127, maxNote = 0;
         for (auto& n : laneData.notes)
         {
@@ -130,7 +128,7 @@ private:
     DubstepMIDIProcessor& proc;
     woller::WollerLookAndFeel wollerLnf;
 
-    juce::ComboBox keyBox, scaleBox, intensityBox, chopBox;
+    juce::ComboBox keyBox, scaleBox, intensityBox, chopBox, diversityBox;
     juce::TextButton generateBtn { "GENERATE" };
     juce::TextButton regenBtn    { "REGENERATE" };
 

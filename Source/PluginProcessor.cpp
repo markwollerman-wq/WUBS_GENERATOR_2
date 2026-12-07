@@ -11,7 +11,6 @@ void DubstepMIDIProcessor::prepareToPlay (double, int) {}
 
 bool DubstepMIDIProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    // Accept stereo or mono output; ignore input (we don't process audio)
     const auto& mainOut = layouts.getMainOutputChannelSet();
     return mainOut == juce::AudioChannelSet::stereo()
         || mainOut == juce::AudioChannelSet::mono();
@@ -21,7 +20,6 @@ void DubstepMIDIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 {
     buffer.clear();
 
-    // Read host BPM if available
     if (auto* ph = getPlayHead())
     {
         auto pos = ph->getPosition();
@@ -36,7 +34,7 @@ void DubstepMIDIProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
 void DubstepMIDIProcessor::generate()
 {
-    result = engine.generate (rootNote, scale, intensity, hostBpm);
+    result = engine.generate (rootNote, scale, intensity, diversity, hostBpm);
     woller::applyChopMode (result, chopMode);
     generated = true;
 }
@@ -48,6 +46,7 @@ void DubstepMIDIProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("scale",     (int) scale,                          nullptr);
     state.setProperty ("intensity", (int) intensity,                      nullptr);
     state.setProperty ("chopMode",  (int) chopMode,                       nullptr);
+    state.setProperty ("diversity", (int) diversity,                      nullptr);
 
     juce::MemoryOutputStream out (destData, false);
     state.writeToStream (out);
@@ -58,10 +57,11 @@ void DubstepMIDIProcessor::setStateInformation (const void* data, int sizeInByte
     auto state = juce::ValueTree::readFromData (data, (size_t) sizeInBytes);
     if (state.isValid())
     {
-        rootNote  = (int)                   state.getProperty ("rootNote",  5);
-        scale     = (woller::Scale)    (int) state.getProperty ("scale",     0);
-        intensity = (woller::Intensity)(int) state.getProperty ("intensity", 1);
-        chopMode  = (woller::ChopMode) (int) state.getProperty ("chopMode",  0);
+        rootNote  = (int)                    state.getProperty ("rootNote",  5);
+        scale     = (woller::Scale)     (int) state.getProperty ("scale",     0);
+        intensity = (woller::Intensity) (int) state.getProperty ("intensity", 1);
+        chopMode  = (woller::ChopMode)  (int) state.getProperty ("chopMode",  0);
+        diversity = (woller::Diversity) (int) state.getProperty ("diversity", 1);
     }
 }
 
