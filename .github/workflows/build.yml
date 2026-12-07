@@ -1,0 +1,46 @@
+name: Build plugin
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp -R "build/DubstepMIDIGenerator_artefacts/Release/VST3/Dubstep MIDI Generator.vst3" dist/
+          codesign --force --deep -s - "dist/Dubstep MIDI Generator.vst3"
+          echo "Architectures:"; lipo -archs "dist/Dubstep MIDI Generator.vst3/Contents/MacOS/Dubstep MIDI Generator"
+          cd dist
+          ditto -c -k --keepParent "Dubstep MIDI Generator.vst3" DubstepMIDI-VST3-mac.zip
+          rm -rf "Dubstep MIDI Generator.vst3"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DubstepMIDI-macOS
+          path: dist
+
+      - name: Publish release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" dist/DubstepMIDI-VST3-mac.zip --repo "${{ github.repository }}" \
+            --title "Dubstep MIDI Generator build ${{ github.run_number }}" \
+            --notes "Mac build (Apple Silicon + Intel). Download DubstepMIDI-VST3-mac.zip."
