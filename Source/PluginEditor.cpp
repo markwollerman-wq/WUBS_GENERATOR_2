@@ -88,7 +88,7 @@ void DubstepMIDIEditor::paint (juce::Graphics& g)
     // Version number top-right
     g.setFont (juce::FontOptions (11.0f));
     g.setColour (woller::Colours::textDim);
-    g.drawText ("v1.0.0", juce::Rectangle<int> (getWidth() - 70, 14, 60, 24),
+    g.drawText ("v1.2.0", juce::Rectangle<int> (getWidth() - 70, 14, 60, 24),
                 juce::Justification::centredRight, false);
 
     // Control labels

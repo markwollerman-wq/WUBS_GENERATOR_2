@@ -1,4 +1,5 @@
 // Dubstep relay engine: 3 interlocking lanes, zero overlap, zero gaps.
+// v1.2.0: Loop continuity + snare-aware phrasing.
 #pragma once
 #include <juce_core/juce_core.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -6,6 +7,7 @@
 #include <random>
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace woller
 {
@@ -83,6 +85,19 @@ public:
         while (cursor < totalBeats)
         {
             float len = segLens[(size_t)(rng() % segLens.size())];
+
+            // ── LOOP CONTINUITY: snap segment end to 4-bar boundary ──
+            // If this segment would cross a 4-bar boundary (every 16 beats),
+            // split it at the boundary so lane transitions align with loop points.
+            float nextLoopPoint = (std::floor (cursor / 16.0f) + 1.0f) * 16.0f;
+            if (nextLoopPoint < totalBeats && cursor + len > nextLoopPoint + 0.01f)
+            {
+                // 70% chance to snap to the 4-bar boundary for cleaner loops
+                // 30% chance to let it cross for more organic feel
+                if (rng() % 100 < 70)
+                    len = nextLoopPoint - cursor;
+            }
+
             if (cursor + len > totalBeats)
                 len = totalBeats - cursor;
             if (len <= 0) break;
@@ -153,11 +168,33 @@ private:
         return notes.empty() ? std::vector<int>{ base } : notes;
     }
 
+    // ── Helper: find the next boundary that this note should not cross ──
+    // Returns the nearest important boundary after 'pos':
+    //   1) 4-bar loop points (every 16 beats) — HARD boundary, never cross
+    //   2) Snare hits (beat 3 of each bar) — SOFT boundary, usually respect
+    static float nextHardBoundary (float pos, float segEnd)
+    {
+        // Next 4-bar loop point (every 16 beats)
+        float nextLoop = (std::floor (pos / 16.0f) + 1.0f) * 16.0f;
+        return std::min (nextLoop, segEnd);
+    }
+
+    static float nextSnareBeat (float pos)
+    {
+        // Beat 3 of the current bar = barStart + 2.0
+        // In dubstep half-time: kick on beat 1, snare on beat 3
+        // Beat 1 = barStart + 0.0, beat 3 = barStart + 2.0
+        float barStart = std::floor (pos / 4.0f) * 4.0f;
+        float snare = barStart + 2.0f;
+        if (snare <= pos + 0.01f)
+            snare += 4.0f;  // next bar's snare
+        return snare;
+    }
+
     static void fillSegment (std::vector<MidiNote>& notes, float segStart, float segEnd,
                              const std::vector<int>& availableNotes, int laneIdx,
                              Intensity intensity, std::mt19937& rng)
     {
-        float segLen = segEnd - segStart;
         float cursor = segStart;
 
         // Duration palettes per lane
@@ -208,11 +245,39 @@ private:
             float dur = durOptions[rng() % durOptions.size()];
             float remaining = segEnd - cursor;
 
+            // ════════════════════════════════════════════════════
+            // LOOP CONTINUITY: never cross a 4-bar boundary
+            // ════════════════════════════════════════════════════
+            float hardBound = nextHardBoundary (cursor, segEnd);
+            float maxBeforeHard = hardBound - cursor;
+            if (maxBeforeHard > 0.01f && dur > maxBeforeHard)
+                dur = maxBeforeHard;
+
+            // ════════════════════════════════════════════════════
+            // SNARE AWARENESS: treat beat 3 as a natural boundary
+            // Notes phrase around the snare hit, not through it
+            // ════════════════════════════════════════════════════
+            float snare = nextSnareBeat (cursor);
+            if (snare > cursor + 0.01f && snare < segEnd - 0.01f)
+            {
+                float distToSnare = snare - cursor;
+
+                // If cursor is ON the snare beat, that's fine — start a note there
+                // If the note would sustain through the snare, usually split at the snare
+                if (dur > distToSnare + 0.01f)
+                {
+                    // 70% chance: end the note at the snare (let snare breathe)
+                    // 30% chance: let it sustain through for variety
+                    if (rng() % 100 < 70)
+                        dur = distToSnare;
+                }
+            }
+
             // Clamp duration to fit remaining space exactly
             if (dur > remaining || remaining - dur < 0.5f)
                 dur = remaining;
 
-            if (dur <= 0) break;
+            if (dur <= 0.001f) break;
 
             int note = availableNotes[rng() % availableNotes.size()];
             int vel  = velBase + (int)(rng() % (unsigned)(velRange + 1)) - velRange / 2;
