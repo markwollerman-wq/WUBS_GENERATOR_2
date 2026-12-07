@@ -27,7 +27,7 @@ juce_add_plugin(DubstepMIDIGenerator
     IS_SYNTH                 TRUE
     NEEDS_MIDI_INPUT         FALSE
     NEEDS_MIDI_OUTPUT        TRUE
-    IS_MIDI_EFFECT           TRUE
+    IS_MIDI_EFFECT           FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     COPY_PLUGIN_AFTER_BUILD  FALSE)
 
